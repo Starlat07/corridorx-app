@@ -105,7 +105,12 @@ function Dashboard() {
             Your routing performance across every corridor.
           </p>
         </div>
-        <Link to="/app/send" className="btn-primary">Start a transfer</Link>
+        <div className="flex flex-wrap gap-2">
+          {transfers.length === 0 && (
+            <button className="btn-ghost" onClick={seedDemo}>Load demo data</button>
+          )}
+          <Link to="/app/send" className="btn-primary">Start a transfer</Link>
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
