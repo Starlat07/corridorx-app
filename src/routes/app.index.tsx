@@ -1,9 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
+  COUNTRIES,
+  getQuotes,
   listTransfers,
   listScheduled,
   formatCurrency,
+  newId,
+  rankQuotes,
+  saveScheduled,
+  saveTransfer,
   type Transfer,
   type Scheduled,
 } from "@/lib/corridorx";
@@ -11,6 +17,59 @@ import {
 export const Route = createFileRoute("/app/")({
   component: Dashboard,
 });
+
+function seedDemo() {
+  const [us, ng, gb, in_, ke] = [
+    COUNTRIES.find((c) => c.code === "US")!,
+    COUNTRIES.find((c) => c.code === "NG")!,
+    COUNTRIES.find((c) => c.code === "GB")!,
+    COUNTRIES.find((c) => c.code === "IN")!,
+    COUNTRIES.find((c) => c.code === "KE")!,
+  ];
+  const samples = [
+    { from: us, to: ng, amount: 500, name: "Ada Okafor", detail: "GTBank · 0123456789", days: 2, status: "completed" as const },
+    { from: gb, to: in_, amount: 1200, name: "Rohan Patel", detail: "HDFC · 5544332211", days: 5, status: "completed" as const },
+    { from: us, to: ke, amount: 250, name: "Wanjiku M.", detail: "M-Pesa · +254712345678", days: 0, status: "processing" as const },
+  ];
+  for (const s of samples) {
+    const quotes = rankQuotes(getQuotes(s.from, s.to, s.amount, "bank"));
+    const q = quotes[0];
+    const createdAt = Date.now() - s.days * 24 * 3600 * 1000;
+    saveTransfer({
+      id: newId(),
+      createdAt,
+      from: s.from,
+      to: s.to,
+      amount: s.amount,
+      recipient: "bank",
+      recipientName: s.name,
+      recipientDetails: s.detail,
+      quote: q,
+      status: s.status,
+      timeline: [
+        { at: createdAt, status: "initiated", note: "Transfer created via CorridorX router" },
+        ...(s.status === "completed"
+          ? [
+              { at: createdAt + 60_000, status: "processing" as const, note: "Rialo Workflow routing payment" },
+              { at: createdAt + 180_000, status: "completed" as const, note: "Funds delivered to recipient" },
+            ]
+          : [{ at: createdAt + 30_000, status: "processing" as const, note: "Rialo Workflow routing payment" }]),
+      ],
+    });
+  }
+  saveScheduled({
+    id: newId(),
+    createdAt: Date.now(),
+    from: us,
+    to: ng,
+    amount: 300,
+    recipient: "bank",
+    recipientName: "Family",
+    cadence: "monthly",
+    nextRun: Date.now() + 15 * 24 * 3600 * 1000,
+    active: true,
+  });
+}
 
 function Dashboard() {
   const [transfers, setTransfers] = useState<Transfer[]>([]);
