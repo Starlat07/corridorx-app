@@ -63,20 +63,26 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "CorridorX — The intelligent routing layer for global payments" },
+      { title: "CorridorX — Intelligent routing for global payments" },
       {
         name: "description",
         content:
           "CorridorX finds the cheapest, fastest, and most reliable route to send money across borders — banks, fintech, mobile money, and stablecoins in one interface.",
       },
       { name: "author", content: "CorridorX" },
-      { property: "og:title", content: "CorridorX — Intelligent payment routing" },
+      { property: "og:title", content: "CorridorX — Intelligent routing for global payments" },
       {
         property: "og:description",
         content: "Google Flights for global money transfers. Compare and execute the best cross-border payment route in seconds.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "CorridorX — Intelligent routing for global payments" },
+      { name: "description", content: "Compare every cross-border payment route in one place. CorridorX finds the cheapest, fastest, and most reliable corridor automatically." },
+      { property: "og:description", content: "Compare every cross-border payment route in one place. CorridorX finds the cheapest, fastest, and most reliable corridor automatically." },
+      { name: "twitter:description", content: "Compare every cross-border payment route in one place. CorridorX finds the cheapest, fastest, and most reliable corridor automatically." },
+      { property: "og:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/f0377693-cd2a-40bd-ae9f-a414df01d4aa" },
+      { name: "twitter:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/f0377693-cd2a-40bd-ae9f-a414df01d4aa" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
