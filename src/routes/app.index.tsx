@@ -1,0 +1,171 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import {
+  listTransfers,
+  listScheduled,
+  formatCurrency,
+  type Transfer,
+  type Scheduled,
+} from "@/lib/corridorx";
+
+export const Route = createFileRoute("/app/")({
+  component: Dashboard,
+});
+
+function Dashboard() {
+  const [transfers, setTransfers] = useState<Transfer[]>([]);
+  const [scheduled, setScheduled] = useState<Scheduled[]>([]);
+
+  useEffect(() => {
+    const load = () => {
+      setTransfers(listTransfers());
+      setScheduled(listScheduled());
+    };
+    load();
+    window.addEventListener("corridorx:update", load);
+    return () => window.removeEventListener("corridorx:update", load);
+  }, []);
+
+  const totalSent = transfers
+    .filter((t) => t.status === "completed")
+    .reduce((s, t) => s + t.amount, 0);
+  const inFlight = transfers.filter((t) =>
+    ["initiated", "processing", "awaiting"].includes(t.status)
+  ).length;
+  const saved = transfers.reduce((s, t) => {
+    const worst = 0.03 * t.amount;
+    return s + Math.max(0, worst - t.quote.totalCostUSD);
+  }, 0);
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-semibold">Dashboard</h1>
+          <p className="text-sm text-muted-foreground">
+            Your routing performance across every corridor.
+          </p>
+        </div>
+        <Link to="/app/send" className="btn-primary">Start a transfer</Link>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard label="Total sent" value={formatCurrency(totalSent, "USD")} accent />
+        <StatCard label="In flight" value={String(inFlight)} sub="active transfers" />
+        <StatCard label="Est. savings" value={formatCurrency(saved, "USD")} sub="vs bank wire" />
+      </div>
+
+      <section>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Recent transfers</h2>
+          <Link to="/app/transfers" className="text-xs text-primary hover:underline">
+            View all →
+          </Link>
+        </div>
+        {transfers.length === 0 ? (
+          <EmptyState
+            title="No transfers yet"
+            body="Route your first payment to see it show up here."
+            cta={<Link to="/app/send" className="btn-primary">Send money</Link>}
+          />
+        ) : (
+          <div className="card-glass divide-y divide-border/60">
+            {transfers.slice(0, 5).map((t) => (
+              <TransferRow key={t.id} t={t} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Scheduled transfers</h2>
+          <Link to="/app/scheduled" className="text-xs text-primary hover:underline">
+            Manage →
+          </Link>
+        </div>
+        {scheduled.length === 0 ? (
+          <EmptyState
+            title="No automations yet"
+            body="Use Rialo Reactive Transactions to send on a schedule or on FX triggers."
+            cta={<Link to="/app/scheduled" className="btn-ghost">Create schedule</Link>}
+          />
+        ) : (
+          <div className="card-glass divide-y divide-border/60">
+            {scheduled.slice(0, 3).map((s) => (
+              <div key={s.id} className="flex items-center justify-between p-4 text-sm">
+                <div>
+                  <div className="font-medium">
+                    {s.from.flag} → {s.to.flag} · {formatCurrency(s.amount, "USD")}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {s.cadence} · next {new Date(s.nextRun).toLocaleDateString()}
+                  </div>
+                </div>
+                <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs text-primary">
+                  {s.active ? "Active" : "Paused"}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function StatCard({ label, value, sub, accent }: { label: string; value: string; sub?: string; accent?: boolean }) {
+  return (
+    <div className="card-glass p-5">
+      <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className={`mt-2 text-3xl font-semibold ${accent ? "text-gradient" : ""}`}>{value}</div>
+      {sub && <div className="mt-1 text-xs text-muted-foreground">{sub}</div>}
+    </div>
+  );
+}
+
+function EmptyState({ title, body, cta }: { title: string; body: string; cta: React.ReactNode }) {
+  return (
+    <div className="card-glass flex flex-col items-center gap-3 p-10 text-center">
+      <div className="text-base font-semibold">{title}</div>
+      <div className="max-w-md text-sm text-muted-foreground">{body}</div>
+      {cta}
+    </div>
+  );
+}
+
+function TransferRow({ t }: { t: Transfer }) {
+  const statusColor: Record<string, string> = {
+    initiated: "text-muted-foreground",
+    processing: "text-warning",
+    awaiting: "text-warning",
+    completed: "text-success",
+    failed: "text-destructive",
+  };
+  return (
+    <Link
+      to="/app/transfers"
+      className="flex items-center justify-between gap-4 p-4 text-sm transition hover:bg-surface-elevated"
+    >
+      <div className="flex items-center gap-3">
+        <div className="text-lg">
+          {t.from.flag} → {t.to.flag}
+        </div>
+        <div>
+          <div className="font-medium">
+            {formatCurrency(t.amount, "USD")} to {t.recipientName}
+          </div>
+          <div className="text-xs text-muted-foreground">
+            via {t.quote.provider.name} · {new Date(t.createdAt).toLocaleString()}
+          </div>
+        </div>
+      </div>
+      <div className="text-right">
+        <div className="font-mono text-sm">
+          {formatCurrency(t.quote.recipientAmount, t.to.currency)}
+        </div>
+        <div className={`text-xs capitalize ${statusColor[t.status]}`}>{t.status}</div>
+      </div>
+    </Link>
+  );
+}
