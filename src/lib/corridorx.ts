@@ -20,6 +20,40 @@ export const COUNTRIES: Country[] = [
   { code: "ZA", name: "South Africa", currency: "ZAR", flag: "🇿🇦", rate: 18.6 },
 ];
 
+// Per-country payout method catalogue for dynamic recipient forms.
+export const COUNTRY_BANKS: Record<string, string[]> = {
+  US: ["Chase", "Bank of America", "Wells Fargo", "Citibank", "Capital One"],
+  NG: ["GTBank", "Access Bank", "Zenith Bank", "UBA", "First Bank", "Kuda"],
+  GB: ["Barclays", "HSBC UK", "Lloyds", "NatWest", "Monzo", "Starling"],
+  IN: ["HDFC Bank", "ICICI Bank", "SBI", "Axis Bank", "Kotak Mahindra"],
+  KE: ["Equity Bank", "KCB", "Co-operative Bank", "NCBA", "Absa Kenya"],
+  PH: ["BDO", "BPI", "Metrobank", "UnionBank", "Landbank"],
+  MX: ["BBVA México", "Banorte", "Santander", "Banamex", "HSBC México"],
+  EU: ["Deutsche Bank", "BNP Paribas", "ING", "Santander", "Revolut"],
+  GH: ["GCB Bank", "Ecobank Ghana", "Absa Ghana", "Stanbic", "Fidelity"],
+  ZA: ["Standard Bank", "FNB", "ABSA", "Nedbank", "Capitec"],
+};
+
+export const COUNTRY_MOBILE_MONEY: Record<string, string[]> = {
+  NG: ["OPay", "PalmPay", "MoniePoint"],
+  KE: ["M-Pesa", "Airtel Money", "T-Kash"],
+  GH: ["MTN MoMo", "AirtelTigo Money", "Vodafone Cash"],
+  PH: ["GCash", "PayMaya", "Coins.ph"],
+  IN: ["Paytm", "PhonePe", "Google Pay"],
+  ZA: ["MTN MoMo", "Vodacom M-Pesa"],
+  MX: ["Mercado Pago", "Oxxo Pay"],
+  US: ["Venmo", "Cash App", "Zelle"],
+  GB: ["Revolut Pay", "Monzo"],
+  EU: ["Revolut Pay", "Wise"],
+};
+
+export const CRYPTO_NETWORKS = [
+  { id: "usdc-base", label: "USDC · Base", hint: "0x… (Ethereum-format address)" },
+  { id: "usdc-sol", label: "USDC · Solana", hint: "Solana wallet address" },
+  { id: "usdt-tron", label: "USDT · Tron (TRC20)", hint: "T… address" },
+  { id: "btc", label: "BTC · Bitcoin", hint: "bc1… or 1… address" },
+];
+
 export type RecipientType = "bank" | "mobile" | "crypto";
 
 export type Provider = {
