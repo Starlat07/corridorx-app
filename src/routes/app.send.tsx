@@ -163,10 +163,72 @@ function Send() {
             <Field label="Recipient name">
               <input value={recipientName} onChange={(e) => setRecipientName(e.target.value)} className="input" />
             </Field>
-            <Field label="Recipient details">
-              <input value={recipientDetails} onChange={(e) => setRecipientDetails(e.target.value)} className="input" placeholder="Bank · account, wallet, or phone" />
-            </Field>
+            <div className="hidden md:block" />
           </div>
+
+          {/* Dynamic recipient details based on payout type */}
+          <div className="rounded-xl border border-border/60 bg-surface/60 p-4 space-y-4">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="grid h-6 w-6 place-items-center rounded-md bg-primary/10 text-primary text-[11px]">
+                {recipient === "bank" ? "🏦" : recipient === "mobile" ? "📱" : "🪙"}
+              </span>
+              <span>{recipientInstructions}</span>
+            </div>
+
+            {recipient === "bank" && (
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label={`Bank in ${to.name}`}>
+                  {availableBanks.length ? (
+                    <select className="input" value={bankName} onChange={(e) => setBankName(e.target.value)}>
+                      {availableBanks.map((b) => <option key={b} value={b}>{b}</option>)}
+                    </select>
+                  ) : (
+                    <input className="input" value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Enter bank name" />
+                  )}
+                </Field>
+                <Field label="Account number">
+                  <input className="input" value={bankAccount} onChange={(e) => setBankAccount(e.target.value.replace(/[^\d\-]/g, ""))} placeholder="e.g. 0123456789" inputMode="numeric" />
+                </Field>
+              </div>
+            )}
+
+            {recipient === "mobile" && (
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label={`Mobile money provider (${to.name})`}>
+                  {availableMomo.length ? (
+                    <select className="input" value={momoProvider} onChange={(e) => setMomoProvider(e.target.value)}>
+                      {availableMomo.map((m) => <option key={m} value={m}>{m}</option>)}
+                    </select>
+                  ) : (
+                    <input className="input" value={momoProvider} onChange={(e) => setMomoProvider(e.target.value)} placeholder="Provider name" />
+                  )}
+                </Field>
+                <Field label="Recipient phone number">
+                  <input className="input" value={momoPhone} onChange={(e) => setMomoPhone(e.target.value)} placeholder="+234 800 000 0000" inputMode="tel" />
+                </Field>
+              </div>
+            )}
+
+            {recipient === "crypto" && (
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label="Network / asset">
+                  <select className="input" value={cryptoNetwork} onChange={(e) => setCryptoNetwork(e.target.value)}>
+                    {CRYPTO_NETWORKS.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
+                  </select>
+                </Field>
+                <Field label="Wallet address">
+                  <input className="input font-mono text-xs" value={cryptoAddress} onChange={(e) => setCryptoAddress(e.target.value.trim())} placeholder={CRYPTO_NETWORKS.find(n => n.id === cryptoNetwork)?.hint} />
+                </Field>
+              </div>
+            )}
+
+            {recipientDetails && (
+              <div className="text-xs text-muted-foreground">
+                Payout summary: <span className="font-mono text-foreground">{recipientDetails}</span>
+              </div>
+            )}
+          </div>
+
 
           <div className="flex items-center justify-between pt-2">
             <div className="text-xs text-muted-foreground">
