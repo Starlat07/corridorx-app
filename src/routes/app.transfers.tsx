@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { formatCurrency, formatEta, listTransfers, type Transfer } from "@/lib/corridorx";
+import { Check, Circle, Loader2, X } from "lucide-react";
+import { formatCurrency, formatEta, listTransfers, type Transfer, type TransferStatus } from "@/lib/corridorx";
 
 export const Route = createFileRoute("/app/transfers")({
   component: Transfers,
@@ -14,9 +15,23 @@ const STATUS_STYLES: Record<string, string> = {
   failed: "bg-destructive/15 text-destructive",
 };
 
+const STAGES: { key: TransferStatus; label: string; desc: string }[] = [
+  { key: "initiated", label: "Initiated", desc: "Transfer created via CorridorX router" },
+  { key: "processing", label: "Processing", desc: "Rialo Workflow orchestrating provider" },
+  { key: "awaiting", label: "Awaiting confirmation", desc: "Provider settling on the network" },
+  { key: "completed", label: "Completed", desc: "Funds delivered to recipient" },
+];
+
+function stageIndex(status: TransferStatus): number {
+  if (status === "failed") return -1;
+  const i = STAGES.findIndex((s) => s.key === status);
+  return i >= 0 ? i : 0;
+}
+
 function Transfers() {
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"all" | TransferStatus>("all");
 
   useEffect(() => {
     const load = () => setTransfers(listTransfers());
@@ -29,7 +44,8 @@ function Transfers() {
     };
   }, []);
 
-  const selected = transfers.find((t) => t.id === selectedId) ?? transfers[0];
+  const filtered = statusFilter === "all" ? transfers : transfers.filter((t) => t.status === statusFilter);
+  const selected = filtered.find((t) => t.id === selectedId) ?? filtered[0];
 
   if (transfers.length === 0) {
     return (
@@ -43,6 +59,9 @@ function Transfers() {
     );
   }
 
+  const counts: Record<string, number> = { all: transfers.length };
+  for (const t of transfers) counts[t.status] = (counts[t.status] ?? 0) + 1;
+
   return (
     <div className="space-y-6">
       <div>
@@ -50,9 +69,27 @@ function Transfers() {
         <p className="text-sm text-muted-foreground">Live tracking across every corridor.</p>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
+      {/* Status filter chips */}
+      <div className="flex flex-wrap gap-2">
+        {(["all", "initiated", "processing", "completed", "failed"] as const).map((s) => (
+          <button
+            key={s}
+            onClick={() => setStatusFilter(s)}
+            className={`rounded-full border px-3 py-1 text-xs capitalize transition ${
+              statusFilter === s
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-border text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {s} <span className="ml-1 opacity-60">{counts[s] ?? 0}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
+        {/* List */}
         <div className="card-glass divide-y divide-border/60 overflow-hidden">
-          {transfers.map((t) => (
+          {filtered.map((t) => (
             <button
               key={t.id}
               onClick={() => setSelectedId(t.id)}
@@ -60,11 +97,11 @@ function Transfers() {
                 selected?.id === t.id ? "bg-surface-elevated" : ""
               }`}
             >
-              <div>
-                <div className="font-medium">
+              <div className="min-w-0">
+                <div className="truncate font-medium">
                   {t.from.flag} → {t.to.flag} · {formatCurrency(t.amount, "USD")}
                 </div>
-                <div className="text-xs text-muted-foreground">
+                <div className="truncate text-xs text-muted-foreground">
                   {t.recipientName} · {new Date(t.createdAt).toLocaleString()}
                 </div>
               </div>
@@ -73,10 +110,14 @@ function Transfers() {
               </span>
             </button>
           ))}
+          {filtered.length === 0 && (
+            <div className="p-6 text-center text-sm text-muted-foreground">No {statusFilter} transfers.</div>
+          )}
         </div>
 
+        {/* Detail */}
         {selected && (
-          <div className="card-glass space-y-5 p-6">
+          <div className="card-glass space-y-6 p-6">
             <div className="flex items-start justify-between">
               <div>
                 <div className="text-xs uppercase tracking-wide text-muted-foreground">Transfer</div>
@@ -87,6 +128,7 @@ function Transfers() {
               </span>
             </div>
 
+            {/* Corridor summary */}
             <div className="grid grid-cols-3 items-center gap-2 rounded-xl border border-border/60 bg-surface p-4">
               <div className="text-center">
                 <div className="text-xl">{selected.from.flag}</div>
@@ -107,6 +149,10 @@ function Transfers() {
               </div>
             </div>
 
+            {/* Progress stepper */}
+            <ProgressStepper status={selected.status} />
+
+            {/* Details */}
             <div className="grid gap-2 text-sm">
               <Row k="Recipient" v={`${selected.recipientName} · ${selected.recipientDetails}`} />
               <Row k="Provider" v={`${selected.quote.provider.name} (${selected.quote.provider.network})`} />
@@ -114,30 +160,81 @@ function Transfers() {
               <Row k="FX rate" v={`1 USD = ${selected.quote.fxRate.toFixed(4)} ${selected.to.currency}`} />
             </div>
 
+            {/* Live timeline */}
             <div>
-              <div className="mb-2 text-sm font-semibold">Timeline</div>
-              <ol className="space-y-3">
+              <div className="mb-3 text-sm font-semibold">Live timeline</div>
+              <ol className="space-y-3 border-l border-border pl-4">
                 {selected.timeline.map((ev, i) => (
-                  <li key={i} className="flex gap-3 text-sm">
-                    <div className="mt-1.5 h-2 w-2 flex-none rounded-full bg-primary" />
-                    <div>
-                      <div className="font-medium capitalize">{ev.status}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {ev.note} · {new Date(ev.at).toLocaleTimeString()}
-                      </div>
+                  <li key={i} className="relative text-sm">
+                    <div className="absolute -left-[21px] top-1 h-3 w-3 rounded-full bg-primary ring-4 ring-background" />
+                    <div className="font-medium capitalize">{ev.status}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {ev.note} · {new Date(ev.at).toLocaleTimeString()}
                     </div>
                   </li>
                 ))}
                 {["processing", "awaiting", "initiated"].includes(selected.status) && (
-                  <li className="flex gap-3 text-sm">
-                    <div className="mt-1.5 h-2 w-2 flex-none rounded-full bg-muted pulse-dot" />
-                    <div className="text-muted-foreground">Awaiting next update from Rialo Async…</div>
+                  <li className="relative text-sm text-muted-foreground">
+                    <div className="absolute -left-[21px] top-1 h-3 w-3 rounded-full bg-muted ring-4 ring-background pulse-dot" />
+                    <div className="flex items-center gap-1.5">
+                      <Loader2 size={12} className="animate-spin" />
+                      Awaiting next update from Rialo Async…
+                    </div>
                   </li>
                 )}
               </ol>
             </div>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function ProgressStepper({ status }: { status: TransferStatus }) {
+  const failed = status === "failed";
+  const currentIdx = failed ? STAGES.length - 1 : stageIndex(status);
+
+  return (
+    <div>
+      <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Progress</div>
+      <div className="flex items-start gap-1">
+        {STAGES.map((stage, i) => {
+          const done = !failed && i < currentIdx;
+          const active = !failed && i === currentIdx && status !== "completed";
+          const isCompletedStage = !failed && status === "completed" && i === STAGES.length - 1;
+          const passed = done || isCompletedStage;
+          const isFailPoint = failed && i === currentIdx;
+
+          return (
+            <div key={stage.key} className="flex-1">
+              <div className="flex items-center">
+                <div
+                  className={`grid h-8 w-8 flex-none place-items-center rounded-full border-2 text-xs transition ${
+                    isFailPoint
+                      ? "border-destructive bg-destructive text-destructive-foreground"
+                      : passed
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : active
+                      ? "border-primary bg-primary/10 text-primary pulse-dot"
+                      : "border-border bg-background text-muted-foreground"
+                  }`}
+                >
+                  {isFailPoint ? <X size={14} /> : passed ? <Check size={14} /> : active ? <Loader2 size={14} className="animate-spin" /> : <Circle size={10} />}
+                </div>
+                {i < STAGES.length - 1 && (
+                  <div className={`h-0.5 flex-1 ${passed ? "bg-primary" : "bg-border"}`} />
+                )}
+              </div>
+              <div className="mt-2 pr-2 text-[11px]">
+                <div className={`font-medium ${passed || active ? "text-foreground" : "text-muted-foreground"}`}>
+                  {isFailPoint ? "Failed" : stage.label}
+                </div>
+                <div className="text-muted-foreground">{stage.desc}</div>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
