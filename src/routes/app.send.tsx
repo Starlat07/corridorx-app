@@ -1,7 +1,10 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   COUNTRIES,
+  COUNTRY_BANKS,
+  COUNTRY_MOBILE_MONEY,
+  CRYPTO_NETWORKS,
   aiRecommendation,
   formatCurrency,
   formatEta,
@@ -14,6 +17,7 @@ import {
   type Quote,
   type RecipientType,
 } from "@/lib/corridorx";
+
 
 export const Route = createFileRoute("/app/send")({
   component: Send,
