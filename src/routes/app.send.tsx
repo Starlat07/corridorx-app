@@ -33,10 +33,46 @@ function Send() {
   const [amount, setAmount] = useState<number>(500);
   const [recipient, setRecipient] = useState<RecipientType>("bank");
   const [recipientName, setRecipientName] = useState("Ada Okafor");
-  const [recipientDetails, setRecipientDetails] = useState("GTBank · 0123456789");
+  // Dynamic recipient sub-fields per type
+  const [bankName, setBankName] = useState<string>("");
+  const [bankAccount, setBankAccount] = useState<string>("");
+  const [momoProvider, setMomoProvider] = useState<string>("");
+  const [momoPhone, setMomoPhone] = useState<string>("");
+  const [cryptoNetwork, setCryptoNetwork] = useState<string>(CRYPTO_NETWORKS[0].id);
+  const [cryptoAddress, setCryptoAddress] = useState<string>("");
   const [pref, setPref] = useState<"best" | "cheapest" | "fastest" | "reliable">("best");
   const [selected, setSelected] = useState<Quote | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
+
+  const availableBanks = useMemo(() => COUNTRY_BANKS[to.code] ?? [], [to.code]);
+  const availableMomo = useMemo(() => COUNTRY_MOBILE_MONEY[to.code] ?? [], [to.code]);
+
+  // Reset selections when recipient country changes
+  useEffect(() => {
+    setBankName(availableBanks[0] ?? "");
+    setMomoProvider(availableMomo[0] ?? "");
+  }, [to.code, availableBanks, availableMomo]);
+
+  const recipientDetails = useMemo(() => {
+    if (recipient === "bank") return bankName && bankAccount ? `${bankName} · ${bankAccount}` : "";
+    if (recipient === "mobile") return momoProvider && momoPhone ? `${momoProvider} · ${momoPhone}` : "";
+    const net = CRYPTO_NETWORKS.find((n) => n.id === cryptoNetwork);
+    return cryptoAddress ? `${net?.label} · ${cryptoAddress}` : "";
+  }, [recipient, bankName, bankAccount, momoProvider, momoPhone, cryptoNetwork, cryptoAddress]);
+
+  const recipientInstructions = useMemo(() => {
+    if (recipient === "bank") {
+      if (!availableBanks.length) return `We don't have a curated bank list for ${to.name} yet — enter the bank name manually.`;
+      return `Select the recipient's ${to.name} bank and enter the local account number (typically 10 digits). Funds settle directly to the account.`;
+    }
+    if (recipient === "mobile") {
+      if (!availableMomo.length) return `Mobile money is limited in ${to.name}. Consider bank or crypto payout instead.`;
+      return `Choose the recipient's mobile wallet and enter their registered phone number in international format (e.g. +${to.code === "NG" ? "234…" : "…"}).`;
+    }
+    const net = CRYPTO_NETWORKS.find((n) => n.id === cryptoNetwork);
+    return `Paste a valid ${net?.label} address. ${net?.hint}. Double-check — crypto transfers are irreversible.`;
+  }, [recipient, to, availableBanks, availableMomo, cryptoNetwork]);
+
 
   const quotes = useMemo(() => {
     if (amount <= 0) return [];
