@@ -1,7 +1,10 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   COUNTRIES,
+  COUNTRY_BANKS,
+  COUNTRY_MOBILE_MONEY,
+  CRYPTO_NETWORKS,
   aiRecommendation,
   formatCurrency,
   formatEta,
@@ -14,6 +17,7 @@ import {
   type Quote,
   type RecipientType,
 } from "@/lib/corridorx";
+
 
 export const Route = createFileRoute("/app/send")({
   component: Send,
@@ -29,10 +33,46 @@ function Send() {
   const [amount, setAmount] = useState<number>(500);
   const [recipient, setRecipient] = useState<RecipientType>("bank");
   const [recipientName, setRecipientName] = useState("Ada Okafor");
-  const [recipientDetails, setRecipientDetails] = useState("GTBank · 0123456789");
+  // Dynamic recipient sub-fields per type
+  const [bankName, setBankName] = useState<string>("");
+  const [bankAccount, setBankAccount] = useState<string>("");
+  const [momoProvider, setMomoProvider] = useState<string>("");
+  const [momoPhone, setMomoPhone] = useState<string>("");
+  const [cryptoNetwork, setCryptoNetwork] = useState<string>(CRYPTO_NETWORKS[0].id);
+  const [cryptoAddress, setCryptoAddress] = useState<string>("");
   const [pref, setPref] = useState<"best" | "cheapest" | "fastest" | "reliable">("best");
   const [selected, setSelected] = useState<Quote | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
+
+  const availableBanks = useMemo(() => COUNTRY_BANKS[to.code] ?? [], [to.code]);
+  const availableMomo = useMemo(() => COUNTRY_MOBILE_MONEY[to.code] ?? [], [to.code]);
+
+  // Reset selections when recipient country changes
+  useEffect(() => {
+    setBankName(availableBanks[0] ?? "");
+    setMomoProvider(availableMomo[0] ?? "");
+  }, [to.code, availableBanks, availableMomo]);
+
+  const recipientDetails = useMemo(() => {
+    if (recipient === "bank") return bankName && bankAccount ? `${bankName} · ${bankAccount}` : "";
+    if (recipient === "mobile") return momoProvider && momoPhone ? `${momoProvider} · ${momoPhone}` : "";
+    const net = CRYPTO_NETWORKS.find((n) => n.id === cryptoNetwork);
+    return cryptoAddress ? `${net?.label} · ${cryptoAddress}` : "";
+  }, [recipient, bankName, bankAccount, momoProvider, momoPhone, cryptoNetwork, cryptoAddress]);
+
+  const recipientInstructions = useMemo(() => {
+    if (recipient === "bank") {
+      if (!availableBanks.length) return `We don't have a curated bank list for ${to.name} yet — enter the bank name manually.`;
+      return `Select the recipient's ${to.name} bank and enter the local account number (typically 10 digits). Funds settle directly to the account.`;
+    }
+    if (recipient === "mobile") {
+      if (!availableMomo.length) return `Mobile money is limited in ${to.name}. Consider bank or crypto payout instead.`;
+      return `Choose the recipient's mobile wallet and enter their registered phone number in international format (e.g. +${to.code === "NG" ? "234…" : "…"}).`;
+    }
+    const net = CRYPTO_NETWORKS.find((n) => n.id === cryptoNetwork);
+    return `Paste a valid ${net?.label} address. ${net?.hint}. Double-check — crypto transfers are irreversible.`;
+  }, [recipient, to, availableBanks, availableMomo, cryptoNetwork]);
+
 
   const quotes = useMemo(() => {
     if (amount <= 0) return [];
@@ -123,10 +163,72 @@ function Send() {
             <Field label="Recipient name">
               <input value={recipientName} onChange={(e) => setRecipientName(e.target.value)} className="input" />
             </Field>
-            <Field label="Recipient details">
-              <input value={recipientDetails} onChange={(e) => setRecipientDetails(e.target.value)} className="input" placeholder="Bank · account, wallet, or phone" />
-            </Field>
+            <div className="hidden md:block" />
           </div>
+
+          {/* Dynamic recipient details based on payout type */}
+          <div className="rounded-xl border border-border/60 bg-surface/60 p-4 space-y-4">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="grid h-6 w-6 place-items-center rounded-md bg-primary/10 text-primary text-[11px]">
+                {recipient === "bank" ? "🏦" : recipient === "mobile" ? "📱" : "🪙"}
+              </span>
+              <span>{recipientInstructions}</span>
+            </div>
+
+            {recipient === "bank" && (
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label={`Bank in ${to.name}`}>
+                  {availableBanks.length ? (
+                    <select className="input" value={bankName} onChange={(e) => setBankName(e.target.value)}>
+                      {availableBanks.map((b) => <option key={b} value={b}>{b}</option>)}
+                    </select>
+                  ) : (
+                    <input className="input" value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Enter bank name" />
+                  )}
+                </Field>
+                <Field label="Account number">
+                  <input className="input" value={bankAccount} onChange={(e) => setBankAccount(e.target.value.replace(/[^\d\-]/g, ""))} placeholder="e.g. 0123456789" inputMode="numeric" />
+                </Field>
+              </div>
+            )}
+
+            {recipient === "mobile" && (
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label={`Mobile money provider (${to.name})`}>
+                  {availableMomo.length ? (
+                    <select className="input" value={momoProvider} onChange={(e) => setMomoProvider(e.target.value)}>
+                      {availableMomo.map((m) => <option key={m} value={m}>{m}</option>)}
+                    </select>
+                  ) : (
+                    <input className="input" value={momoProvider} onChange={(e) => setMomoProvider(e.target.value)} placeholder="Provider name" />
+                  )}
+                </Field>
+                <Field label="Recipient phone number">
+                  <input className="input" value={momoPhone} onChange={(e) => setMomoPhone(e.target.value)} placeholder="+234 800 000 0000" inputMode="tel" />
+                </Field>
+              </div>
+            )}
+
+            {recipient === "crypto" && (
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label="Network / asset">
+                  <select className="input" value={cryptoNetwork} onChange={(e) => setCryptoNetwork(e.target.value)}>
+                    {CRYPTO_NETWORKS.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
+                  </select>
+                </Field>
+                <Field label="Wallet address">
+                  <input className="input font-mono text-xs" value={cryptoAddress} onChange={(e) => setCryptoAddress(e.target.value.trim())} placeholder={CRYPTO_NETWORKS.find(n => n.id === cryptoNetwork)?.hint} />
+                </Field>
+              </div>
+            )}
+
+            {recipientDetails && (
+              <div className="text-xs text-muted-foreground">
+                Payout summary: <span className="font-mono text-foreground">{recipientDetails}</span>
+              </div>
+            )}
+          </div>
+
 
           <div className="flex items-center justify-between pt-2">
             <div className="text-xs text-muted-foreground">

@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Navbar } from "@/components/Navbar";
+import { AppShellHeader, Sidebar } from "@/components/Sidebar";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/app")({
@@ -16,6 +16,7 @@ export const Route = createFileRoute("/app")({
 function AppLayout() {
   const navigate = useNavigate();
   const [ready, setReady] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -40,10 +41,12 @@ function AppLayout() {
 
   return (
     <div className="min-h-screen">
-      <Navbar />
-      <main className="container-page py-8">
+      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <AppShellHeader onOpen={() => setSidebarOpen(true)} />
+      <main className="mx-auto max-w-6xl px-4 py-8 md:px-6">
         <Outlet />
       </main>
     </div>
   );
 }
+
