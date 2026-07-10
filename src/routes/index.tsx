@@ -1,6 +1,7 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 import { Logo } from "@/components/Logo";
-import { ThemeToggle } from "@/components/ThemeProvider";
+import { ConnectModal } from "@/components/ConnectModal";
 import { PROVIDERS } from "@/lib/corridorx";
 
 export const Route = createFileRoute("/")({
@@ -14,6 +15,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Landing() {
+  const [connectOpen, setConnectOpen] = useState(false);
   return (
     <div className="min-h-screen bg-background">
       <header className="container-page flex h-16 items-center justify-between">
@@ -24,11 +26,10 @@ function Landing() {
           <a href="#tech" className="hover:text-foreground">Infrastructure</a>
         </nav>
         <div className="flex items-center gap-2">
-          <ThemeToggle />
-          <Link to="/login" className="btn-ghost text-sm">Sign in</Link>
-          <Link to="/signup" className="btn-primary text-sm">Get started</Link>
+          <button onClick={() => setConnectOpen(true)} className="btn-primary text-sm">Connect</button>
         </div>
       </header>
+      <ConnectModal open={connectOpen} onClose={() => setConnectOpen(false)} />
 
       {/* Hero */}
       <section className="container-page relative py-16 md:py-28">
