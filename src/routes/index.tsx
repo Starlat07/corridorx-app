@@ -45,8 +45,8 @@ function Landing() {
             CorridorX aggregates banks, fintech, stablecoins, and mobile money — then automatically executes the cheapest, fastest, and most reliable route for your transfer.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link to="/signup" className="btn-primary">Create free account</Link>
-            <Link to="/login" className="btn-ghost">I already have an account</Link>
+            <button onClick={() => setConnectOpen(true)} className="btn-primary">Connect to get started</button>
+            <a href="#how" className="btn-ghost">See how it works</a>
           </div>
           <div className="mx-auto mt-12 grid max-w-md grid-cols-3 gap-4 text-sm">
             {[["120+", "corridors"], ["<2 min", "settlement"], ["0.3%", "avg. cost"]].map(([v, l]) => (
