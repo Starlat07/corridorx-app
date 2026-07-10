@@ -200,6 +200,21 @@ function Send() {
             <div className="hidden md:block" />
           </div>
 
+          {/* Guided micro-stepper reflecting recipient completion */}
+          <div className="rounded-xl border border-border/60 bg-surface/40 p-3">
+            <div className="mb-2 text-[11px] uppercase tracking-wider text-muted-foreground">Setup progress</div>
+            <div className="flex flex-wrap gap-2">
+              {subSteps.map((s, i) => (
+                <div key={s.key} className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] ${s.done ? "border-primary/40 bg-primary/10 text-primary" : "border-border text-muted-foreground"}`}>
+                  <span className={`grid h-4 w-4 place-items-center rounded-full text-[9px] ${s.done ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
+                    {s.done ? <Check size={9} /> : i + 1}
+                  </span>
+                  {s.label}
+                </div>
+              ))}
+            </div>
+          </div>
+
           {/* Dynamic recipient details based on payout type */}
           <div className="rounded-xl border border-border/60 bg-surface/60 p-4 space-y-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -211,16 +226,17 @@ function Send() {
 
             {recipient === "bank" && (
               <div className="grid gap-4 md:grid-cols-2">
-                <Field label={`Bank in ${to.name}`}>
+                <Field label={`Bank in ${to.name}`} error={recipientErrors.bankName}>
                   {availableBanks.length ? (
                     <select className="input" value={bankName} onChange={(e) => setBankName(e.target.value)}>
+                      <option value="">Select a bank…</option>
                       {availableBanks.map((b) => <option key={b} value={b}>{b}</option>)}
                     </select>
                   ) : (
                     <input className="input" value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Enter bank name" />
                   )}
                 </Field>
-                <Field label="Account number">
+                <Field label="Account number" error={recipientErrors.bankAccount}>
                   <input className="input" value={bankAccount} onChange={(e) => setBankAccount(e.target.value.replace(/[^\d\-]/g, ""))} placeholder="e.g. 0123456789" inputMode="numeric" />
                 </Field>
               </div>
@@ -228,16 +244,17 @@ function Send() {
 
             {recipient === "mobile" && (
               <div className="grid gap-4 md:grid-cols-2">
-                <Field label={`Mobile money provider (${to.name})`}>
+                <Field label={`Mobile money provider (${to.name})`} error={recipientErrors.momoProvider}>
                   {availableMomo.length ? (
                     <select className="input" value={momoProvider} onChange={(e) => setMomoProvider(e.target.value)}>
+                      <option value="">Select a provider…</option>
                       {availableMomo.map((m) => <option key={m} value={m}>{m}</option>)}
                     </select>
                   ) : (
                     <input className="input" value={momoProvider} onChange={(e) => setMomoProvider(e.target.value)} placeholder="Provider name" />
                   )}
                 </Field>
-                <Field label="Recipient phone number">
+                <Field label="Recipient phone number" error={recipientErrors.momoPhone}>
                   <input className="input" value={momoPhone} onChange={(e) => setMomoPhone(e.target.value)} placeholder="+234 800 000 0000" inputMode="tel" />
                 </Field>
               </div>
@@ -250,13 +267,13 @@ function Send() {
                     {CRYPTO_NETWORKS.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
                   </select>
                 </Field>
-                <Field label="Wallet address">
+                <Field label="Wallet address" error={recipientErrors.cryptoAddress}>
                   <input className="input font-mono text-xs" value={cryptoAddress} onChange={(e) => setCryptoAddress(e.target.value.trim())} placeholder={CRYPTO_NETWORKS.find(n => n.id === cryptoNetwork)?.hint} />
                 </Field>
               </div>
             )}
 
-            {recipientDetails && (
+            {recipientValid && (
               <div className="text-xs text-muted-foreground">
                 Payout summary: <span className="font-mono text-foreground">{recipientDetails}</span>
               </div>
@@ -266,14 +283,17 @@ function Send() {
 
           <div className="flex items-center justify-between pt-2">
             <div className="text-xs text-muted-foreground">
-              Routing {quotes.length} providers · {from.flag} {from.currency} → {to.flag} {to.currency}
+              {canProceed
+                ? <>Routing <span className="text-primary font-medium">{quotes.length}</span> providers · {from.flag} {from.currency} → {to.flag} {to.currency}</>
+                : <>Complete the recipient details to see live route comparison.</>}
             </div>
-            <button className="btn-primary" onClick={proceedToQuotes} disabled={!amount || !recipientName}>
+            <button className="btn-primary" onClick={proceedToQuotes} disabled={!canProceed}>
               Compare routes →
             </button>
           </div>
         </div>
       )}
+
 
       {step === "quotes" && (
         <div className="space-y-4">
