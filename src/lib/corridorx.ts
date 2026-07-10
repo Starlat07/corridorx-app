@@ -54,6 +54,38 @@ export const CRYPTO_NETWORKS = [
   { id: "btc", label: "BTC · Bitcoin", hint: "bc1… or 1… address" },
 ];
 
+// Validators for recipient details per payout type.
+export function validateBankAccount(v: string): string | null {
+  const digits = v.replace(/[^\d]/g, "");
+  if (!digits) return "Account number required";
+  if (digits.length < 6 || digits.length > 20) return "Account number must be 6–20 digits";
+  return null;
+}
+
+export function validateMobilePhone(v: string): string | null {
+  const cleaned = v.replace(/[\s\-()]/g, "");
+  if (!cleaned) return "Phone number required";
+  if (!/^\+?\d{8,15}$/.test(cleaned)) return "Enter a valid international phone (e.g. +2348012345678)";
+  return null;
+}
+
+export function validateCryptoAddress(network: string, addr: string): string | null {
+  const a = addr.trim();
+  if (!a) return "Wallet address required";
+  switch (network) {
+    case "usdc-base":
+      return /^0x[a-fA-F0-9]{40}$/.test(a) ? null : "Invalid EVM address — must start with 0x and be 42 chars";
+    case "usdc-sol":
+      return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a) ? null : "Invalid Solana address (base58, 32–44 chars)";
+    case "usdt-tron":
+      return /^T[a-zA-Z0-9]{33}$/.test(a) ? null : "Invalid Tron address — must start with T and be 34 chars";
+    case "btc":
+      return /^(bc1[a-z0-9]{25,62}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})$/.test(a) ? null : "Invalid Bitcoin address";
+    default:
+      return null;
+  }
+}
+
 export type RecipientType = "bank" | "mobile" | "crypto";
 
 export type Provider = {
