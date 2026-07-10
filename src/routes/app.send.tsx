@@ -445,11 +445,12 @@ function CountrySelect({ label, value, onChange }: { label: string; value: Count
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, children, error }: { label: string; children: React.ReactNode; error?: string }) {
   return (
     <label className="block">
       <span className="mb-1.5 block text-xs font-medium text-muted-foreground">{label}</span>
       {children}
+      {error && <span className="mt-1 block text-[11px] text-destructive">{error}</span>}
     </label>
   );
 }
