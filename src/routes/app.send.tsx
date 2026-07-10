@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { Check } from "lucide-react";
 import {
   COUNTRIES,
   COUNTRY_BANKS,
@@ -13,6 +14,9 @@ import {
   rankQuotes,
   saveTransfer,
   simulateTransfer,
+  validateBankAccount,
+  validateCryptoAddress,
+  validateMobilePhone,
   type Country,
   type Quote,
   type RecipientType,
