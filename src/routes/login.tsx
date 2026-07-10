@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { AuthShell, Field, authInputCls } from "@/components/AuthShell";
 import { loginSchema } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
+
 
 export const Route = createFileRoute("/login")({
   component: Login,
@@ -36,10 +36,8 @@ function Login() {
     navigate({ to: "/app" });
   }
 
-  async function google() {
-    const res = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
-    if (res.error) toast.error(res.error.message ?? "Google sign-in failed");
-    if (!res.redirected && !res.error) navigate({ to: "/app" });
+  function google() {
+    toast.info("Google sign-in — coming soon");
   }
 
   return (
@@ -65,7 +63,9 @@ function Login() {
       <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
         <div className="h-px flex-1 bg-border" /> or <div className="h-px flex-1 bg-border" />
       </div>
-      <button onClick={google} className="btn-ghost w-full">Continue with Google</button>
+      <button onClick={google} disabled className="btn-ghost w-full opacity-60 cursor-not-allowed">
+        Continue with Google <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] uppercase tracking-wide">Coming soon</span>
+      </button>
     </AuthShell>
   );
 }

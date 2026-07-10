@@ -1,6 +1,7 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 import { Logo } from "@/components/Logo";
-import { ThemeToggle } from "@/components/ThemeProvider";
+import { ConnectModal } from "@/components/ConnectModal";
 import { PROVIDERS } from "@/lib/corridorx";
 
 export const Route = createFileRoute("/")({
@@ -14,6 +15,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Landing() {
+  const [connectOpen, setConnectOpen] = useState(false);
   return (
     <div className="min-h-screen bg-background">
       <header className="container-page flex h-16 items-center justify-between">
@@ -24,11 +26,10 @@ function Landing() {
           <a href="#tech" className="hover:text-foreground">Infrastructure</a>
         </nav>
         <div className="flex items-center gap-2">
-          <ThemeToggle />
-          <Link to="/login" className="btn-ghost text-sm">Sign in</Link>
-          <Link to="/signup" className="btn-primary text-sm">Get started</Link>
+          <button onClick={() => setConnectOpen(true)} className="btn-primary text-sm">Connect</button>
         </div>
       </header>
+      <ConnectModal open={connectOpen} onClose={() => setConnectOpen(false)} />
 
       {/* Hero */}
       <section className="container-page relative py-16 md:py-28">
@@ -44,8 +45,8 @@ function Landing() {
             CorridorX aggregates banks, fintech, stablecoins, and mobile money — then automatically executes the cheapest, fastest, and most reliable route for your transfer.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link to="/signup" className="btn-primary">Create free account</Link>
-            <Link to="/login" className="btn-ghost">I already have an account</Link>
+            <button onClick={() => setConnectOpen(true)} className="btn-primary">Connect to get started</button>
+            <a href="#how" className="btn-ghost">See how it works</a>
           </div>
           <div className="mx-auto mt-12 grid max-w-md grid-cols-3 gap-4 text-sm">
             {[["120+", "corridors"], ["<2 min", "settlement"], ["0.3%", "avg. cost"]].map(([v, l]) => (
@@ -137,7 +138,7 @@ function Landing() {
         <div className="card-glass flex flex-col items-center gap-4 p-10 text-center">
           <h3 className="text-2xl font-semibold md:text-3xl">Route your first transfer in under 30 seconds.</h3>
           <p className="max-w-xl text-sm text-muted-foreground">Sign up free — full quotes, ranking, execution, tracking, and scheduling.</p>
-          <Link to="/signup" className="btn-primary">Create free account</Link>
+          <button onClick={() => setConnectOpen(true)} className="btn-primary">Connect to get started</button>
         </div>
       </section>
 
