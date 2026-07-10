@@ -46,10 +46,8 @@ function Signup() {
     navigate({ to: "/app" });
   }
 
-  async function google() {
-    const res = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
-    if (res.error) toast.error(res.error.message ?? "Google sign-in failed");
-    if (!res.redirected && !res.error) navigate({ to: "/app" });
+  function google() {
+    toast.info("Google sign-in — coming soon");
   }
 
   return (
