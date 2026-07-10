@@ -138,7 +138,7 @@ function Landing() {
         <div className="card-glass flex flex-col items-center gap-4 p-10 text-center">
           <h3 className="text-2xl font-semibold md:text-3xl">Route your first transfer in under 30 seconds.</h3>
           <p className="max-w-xl text-sm text-muted-foreground">Sign up free — full quotes, ranking, execution, tracking, and scheduling.</p>
-          <Link to="/signup" className="btn-primary">Create free account</Link>
+          <button onClick={() => setConnectOpen(true)} className="btn-primary">Connect to get started</button>
         </div>
       </section>
 
