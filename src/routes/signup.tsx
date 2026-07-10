@@ -78,7 +78,9 @@ function Signup() {
       <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
         <div className="h-px flex-1 bg-border" /> or <div className="h-px flex-1 bg-border" />
       </div>
-      <button onClick={google} className="btn-ghost w-full">Continue with Google</button>
+      <button onClick={google} disabled className="btn-ghost w-full opacity-60 cursor-not-allowed">
+        Continue with Google <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] uppercase tracking-wide">Coming soon</span>
+      </button>
     </AuthShell>
   );
 }
