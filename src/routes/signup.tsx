@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { AuthShell, Field, authInputCls } from "@/components/AuthShell";
 import { signupSchema } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
+
 import { COUNTRIES } from "@/lib/corridorx";
 
 export const Route = createFileRoute("/signup")({
