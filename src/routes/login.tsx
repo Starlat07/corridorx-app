@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { AuthShell, Field, authInputCls } from "@/components/AuthShell";
 import { loginSchema } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
+
 
 export const Route = createFileRoute("/login")({
   component: Login,
