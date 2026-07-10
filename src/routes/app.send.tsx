@@ -78,10 +78,39 @@ function Send() {
   }, [recipient, to, availableBanks, availableMomo, cryptoNetwork]);
 
 
+  // Field-level validation errors for the selected payout type
+  const recipientErrors = useMemo(() => {
+    const errs: Record<string, string> = {};
+    if (recipient === "bank") {
+      if (!bankName) errs.bankName = "Select a bank";
+      const e = validateBankAccount(bankAccount);
+      if (e) errs.bankAccount = e;
+    } else if (recipient === "mobile") {
+      if (!momoProvider) errs.momoProvider = "Select a mobile money provider";
+      const e = validateMobilePhone(momoPhone);
+      if (e) errs.momoPhone = e;
+    } else {
+      const e = validateCryptoAddress(cryptoNetwork, cryptoAddress);
+      if (e) errs.cryptoAddress = e;
+    }
+    return errs;
+  }, [recipient, bankName, bankAccount, momoProvider, momoPhone, cryptoNetwork, cryptoAddress]);
+
+  const recipientValid = Object.keys(recipientErrors).length === 0 && recipientDetails.length > 0;
+  const canProceed = amount > 0 && recipientName.trim().length >= 2 && recipientValid;
+
+  // Guided sub-stepper state — which micro-step within the recipient section
+  const subSteps = useMemo(() => [
+    { key: "type", label: "Payout type", done: !!recipient },
+    { key: "country", label: `Recipient in ${to.name}`, done: !!to },
+    { key: "details", label: "Recipient details", done: recipientValid },
+    { key: "amount", label: "Amount", done: amount > 0 },
+  ], [recipient, to, recipientValid, amount]);
+
   const quotes = useMemo(() => {
-    if (amount <= 0) return [];
+    if (!canProceed) return [] as Quote[];
     return rankQuotes(getQuotes(from, to, amount, recipient));
-  }, [from, to, amount, recipient]);
+  }, [from, to, amount, recipient, canProceed]);
 
   const filteredQuotes = useMemo(() => {
     if (pref === "cheapest") return [...quotes].sort((a, b) => a.totalCostUSD - b.totalCostUSD);
@@ -91,10 +120,11 @@ function Send() {
   }, [quotes, pref]);
 
   function proceedToQuotes() {
-    if (!amount || !recipientName || !recipientDetails) return;
+    if (!canProceed) return;
     setSelected(quotes[0] ?? null);
     setStep("quotes");
   }
+
 
   function confirmTransfer() {
     if (!selected) return;
