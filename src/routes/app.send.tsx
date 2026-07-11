@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import { Check } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, Loader2, ShieldCheck, AlertCircle } from "lucide-react";
 import {
   COUNTRIES,
   COUNTRY_BANKS,
@@ -21,25 +22,48 @@ import {
   type Quote,
   type RecipientType,
 } from "@/lib/corridorx";
-
+import { listBanks, resolveBankAccount } from "@/lib/banks.functions";
 
 export const Route = createFileRoute("/app/send")({
   component: Send,
 });
 
 type Step = "form" | "quotes" | "review" | "done";
+type LiveBank = { code: string; name: string };
+
+// Countries where Flutterwave provides a live bank list.
+const LIVE_BANK_COUNTRIES = new Set(["NG", "GH", "KE", "ZA"]);
+// Countries where we auto-resolve the account holder name.
+const AUTO_RESOLVE_COUNTRIES = new Set(["NG"]);
 
 function Send() {
   const navigate = useNavigate();
+  const listBanksFn = useServerFn(listBanks);
+  const resolveFn = useServerFn(resolveBankAccount);
+
   const [step, setStep] = useState<Step>("form");
   const [from, setFrom] = useState<Country>(COUNTRIES[0]);
   const [to, setTo] = useState<Country>(COUNTRIES[1]);
   const [amount, setAmount] = useState<number>(500);
   const [recipient, setRecipient] = useState<RecipientType>("bank");
-  const [recipientName, setRecipientName] = useState("Ada Okafor");
-  // Dynamic recipient sub-fields per type
-  const [bankName, setBankName] = useState<string>("");
+  const [recipientName, setRecipientName] = useState("");
+
+  // Bank fields — bankCode is the provider-issued code; bankLabel is what we show.
+  const [bankCode, setBankCode] = useState<string>("");
+  const [bankLabel, setBankLabel] = useState<string>("");
   const [bankAccount, setBankAccount] = useState<string>("");
+  const [liveBanks, setLiveBanks] = useState<LiveBank[]>([]);
+  const [banksLoading, setBanksLoading] = useState(false);
+  const [banksError, setBanksError] = useState<string | null>(null);
+
+  // Name resolution state (NG only for now).
+  type ResolveState =
+    | { kind: "idle" }
+    | { kind: "loading" }
+    | { kind: "ok"; name: string }
+    | { kind: "error"; message: string };
+  const [resolveState, setResolveState] = useState<ResolveState>({ kind: "idle" });
+
   const [momoProvider, setMomoProvider] = useState<string>("");
   const [momoPhone, setMomoPhone] = useState<string>("");
   const [cryptoNetwork, setCryptoNetwork] = useState<string>(CRYPTO_NETWORKS[0].id);
@@ -48,43 +72,108 @@ function Send() {
   const [selected, setSelected] = useState<Quote | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
 
-  const availableBanks = useMemo(() => COUNTRY_BANKS[to.code] ?? [], [to.code]);
+  const staticBanks = useMemo(() => COUNTRY_BANKS[to.code] ?? [], [to.code]);
   const availableMomo = useMemo(() => COUNTRY_MOBILE_MONEY[to.code] ?? [], [to.code]);
+  const useLiveBanks = LIVE_BANK_COUNTRIES.has(to.code);
+  const autoResolveEnabled = AUTO_RESOLVE_COUNTRIES.has(to.code);
 
-  // Reset selections when recipient country changes
+  // Fetch live bank list whenever the recipient country changes.
   useEffect(() => {
-    setBankName(availableBanks[0] ?? "");
+    let cancelled = false;
+    setBankCode("");
+    setBankLabel("");
+    setBankAccount("");
+    setRecipientName("");
+    setResolveState({ kind: "idle" });
+    setLiveBanks([]);
+    setBanksError(null);
+    if (!useLiveBanks) return;
+    setBanksLoading(true);
+    listBanksFn({ data: { country: to.code } })
+      .then((res) => {
+        if (cancelled) return;
+        if (res.supported && res.banks.length) {
+          setLiveBanks(res.banks);
+        } else {
+          setBanksError(res.error ?? "Bank list unavailable — enter bank manually.");
+        }
+      })
+      .catch(() => !cancelled && setBanksError("Could not reach bank provider."))
+      .finally(() => !cancelled && setBanksLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [to.code, useLiveBanks, listBanksFn]);
+
+  // Reset mobile money & recipient name when relevant fields change.
+  useEffect(() => {
     setMomoProvider(availableMomo[0] ?? "");
-  }, [to.code, availableBanks, availableMomo]);
+  }, [to.code, availableMomo]);
+
+  // Debounced auto-resolve of Nigerian account names.
+  const resolveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (recipient !== "bank") return;
+    if (resolveTimer.current) clearTimeout(resolveTimer.current);
+
+    if (!autoResolveEnabled) return;
+    const digits = bankAccount.replace(/\D/g, "");
+    if (!bankCode || digits.length !== 10) {
+      setResolveState({ kind: "idle" });
+      if (!autoResolveEnabled) return;
+      // Clear stale name when incomplete
+      if (resolveState.kind === "ok") setRecipientName("");
+      return;
+    }
+    setResolveState({ kind: "loading" });
+    setRecipientName("");
+    resolveTimer.current = setTimeout(() => {
+      resolveFn({ data: { country: to.code, bankCode, accountNumber: digits } })
+        .then((res) => {
+          if (res.resolved) {
+            setResolveState({ kind: "ok", name: res.name });
+            setRecipientName(res.name);
+          } else {
+            setResolveState({ kind: "error", message: res.reason });
+          }
+        })
+        .catch(() => setResolveState({ kind: "error", message: "Verification service unavailable." }));
+    }, 600);
+    return () => {
+      if (resolveTimer.current) clearTimeout(resolveTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bankCode, bankAccount, to.code, recipient, autoResolveEnabled, resolveFn]);
 
   const recipientDetails = useMemo(() => {
-    if (recipient === "bank") return bankName && bankAccount ? `${bankName} · ${bankAccount}` : "";
+    if (recipient === "bank") return bankLabel && bankAccount ? `${bankLabel} · ${bankAccount}` : "";
     if (recipient === "mobile") return momoProvider && momoPhone ? `${momoProvider} · ${momoPhone}` : "";
     const net = CRYPTO_NETWORKS.find((n) => n.id === cryptoNetwork);
     return cryptoAddress ? `${net?.label} · ${cryptoAddress}` : "";
-  }, [recipient, bankName, bankAccount, momoProvider, momoPhone, cryptoNetwork, cryptoAddress]);
+  }, [recipient, bankLabel, bankAccount, momoProvider, momoPhone, cryptoNetwork, cryptoAddress]);
 
   const recipientInstructions = useMemo(() => {
     if (recipient === "bank") {
-      if (!availableBanks.length) return `We don't have a curated bank list for ${to.name} yet — enter the bank name manually.`;
-      return `Select the recipient's ${to.name} bank and enter the local account number (typically 10 digits). Funds settle directly to the account.`;
+      if (autoResolveEnabled)
+        return `Select the recipient's ${to.name} bank and enter their 10-digit account number. We'll auto-verify the account holder's name via NIBSS.`;
+      if (useLiveBanks) return `Live bank list for ${to.name}. Enter the recipient's account number, then type their name manually.`;
+      return `Enter the ${to.name} bank and local account number, then type the recipient's name manually.`;
     }
     if (recipient === "mobile") {
       if (!availableMomo.length) return `Mobile money is limited in ${to.name}. Consider bank or crypto payout instead.`;
-      return `Choose the recipient's mobile wallet and enter their registered phone number in international format (e.g. +${to.code === "NG" ? "234…" : "…"}).`;
+      return `Choose the recipient's mobile wallet and enter their registered phone number in international format.`;
     }
     const net = CRYPTO_NETWORKS.find((n) => n.id === cryptoNetwork);
     return `Paste a valid ${net?.label} address. ${net?.hint}. Double-check — crypto transfers are irreversible.`;
-  }, [recipient, to, availableBanks, availableMomo, cryptoNetwork]);
+  }, [recipient, to, availableMomo, cryptoNetwork, autoResolveEnabled, useLiveBanks]);
 
-
-  // Field-level validation errors for the selected payout type
   const recipientErrors = useMemo(() => {
     const errs: Record<string, string> = {};
     if (recipient === "bank") {
-      if (!bankName) errs.bankName = "Select a bank";
+      if (!bankLabel) errs.bankName = "Select a bank";
       const e = validateBankAccount(bankAccount);
       if (e) errs.bankAccount = e;
+      if (autoResolveEnabled && resolveState.kind === "error") errs.bankAccount = resolveState.message;
     } else if (recipient === "mobile") {
       if (!momoProvider) errs.momoProvider = "Select a mobile money provider";
       const e = validateMobilePhone(momoPhone);
@@ -94,18 +183,24 @@ function Send() {
       if (e) errs.cryptoAddress = e;
     }
     return errs;
-  }, [recipient, bankName, bankAccount, momoProvider, momoPhone, cryptoNetwork, cryptoAddress]);
+  }, [recipient, bankLabel, bankAccount, momoProvider, momoPhone, cryptoNetwork, cryptoAddress, autoResolveEnabled, resolveState]);
 
-  const recipientValid = Object.keys(recipientErrors).length === 0 && recipientDetails.length > 0;
+  const nameLocked = autoResolveEnabled && recipient === "bank";
+  const recipientValid =
+    Object.keys(recipientErrors).length === 0 &&
+    recipientDetails.length > 0 &&
+    (!nameLocked || resolveState.kind === "ok");
   const canProceed = amount > 0 && recipientName.trim().length >= 2 && recipientValid;
 
-  // Guided sub-stepper state — which micro-step within the recipient section
-  const subSteps = useMemo(() => [
-    { key: "type", label: "Payout type", done: !!recipient },
-    { key: "country", label: `Recipient in ${to.name}`, done: !!to },
-    { key: "details", label: "Recipient details", done: recipientValid },
-    { key: "amount", label: "Amount", done: amount > 0 },
-  ], [recipient, to, recipientValid, amount]);
+  const subSteps = useMemo(
+    () => [
+      { key: "type", label: "Payout type", done: !!recipient },
+      { key: "country", label: `Recipient in ${to.name}`, done: !!to },
+      { key: "details", label: "Recipient details", done: recipientValid },
+      { key: "amount", label: "Amount", done: amount > 0 },
+    ],
+    [recipient, to, recipientValid, amount],
+  );
 
   const quotes = useMemo(() => {
     if (!canProceed) return [] as Quote[];
@@ -124,7 +219,6 @@ function Send() {
     setSelected(quotes[0] ?? null);
     setStep("quotes");
   }
-
 
   function confirmTransfer() {
     if (!selected) return;
@@ -152,9 +246,7 @@ function Send() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-semibold">Send money</h1>
-          <p className="text-sm text-muted-foreground">
-            Describe the transfer. CorridorX finds the best route.
-          </p>
+          <p className="text-sm text-muted-foreground">Describe the transfer. CorridorX finds the best route.</p>
         </div>
         <Stepper step={step} />
       </div>
@@ -177,7 +269,11 @@ function Send() {
               />
             </Field>
             <Field label="Recipient type">
-              <select value={recipient} onChange={(e) => setRecipient(e.target.value as RecipientType)} className="input">
+              <select
+                value={recipient}
+                onChange={(e) => setRecipient(e.target.value as RecipientType)}
+                className="input"
+              >
                 <option value="bank">Bank account</option>
                 <option value="mobile">Mobile money</option>
                 <option value="crypto">Crypto wallet</option>
@@ -193,20 +289,54 @@ function Send() {
             </Field>
           </div>
 
+          {/* Recipient name — locked & auto-filled when auto-resolve is on. */}
           <div className="grid gap-4 md:grid-cols-2">
-            <Field label="Recipient name">
-              <input value={recipientName} onChange={(e) => setRecipientName(e.target.value)} className="input" />
+            <Field label={nameLocked ? "Recipient name (auto-verified)" : "Recipient name"}>
+              <div className="relative">
+                <input
+                  value={recipientName}
+                  onChange={(e) => !nameLocked && setRecipientName(e.target.value)}
+                  className="input pr-9"
+                  placeholder={
+                    nameLocked
+                      ? resolveState.kind === "loading"
+                        ? "Verifying account…"
+                        : "Enter bank & account number to auto-fill"
+                      : "Full name of recipient"
+                  }
+                  readOnly={nameLocked}
+                  disabled={nameLocked && resolveState.kind === "loading"}
+                />
+                <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
+                  {nameLocked && resolveState.kind === "loading" && (
+                    <Loader2 size={16} className="animate-spin text-muted-foreground" />
+                  )}
+                  {nameLocked && resolveState.kind === "ok" && <ShieldCheck size={16} className="text-emerald-500" />}
+                  {nameLocked && resolveState.kind === "error" && <AlertCircle size={16} className="text-destructive" />}
+                </div>
+              </div>
+              {nameLocked && resolveState.kind === "ok" && (
+                <span className="mt-1 block text-[11px] text-emerald-500">✓ Verified with NIBSS · {bankLabel}</span>
+              )}
             </Field>
             <div className="hidden md:block" />
           </div>
 
-          {/* Guided micro-stepper reflecting recipient completion */}
           <div className="rounded-xl border border-border/60 bg-surface/40 p-3">
             <div className="mb-2 text-[11px] uppercase tracking-wider text-muted-foreground">Setup progress</div>
             <div className="flex flex-wrap gap-2">
               {subSteps.map((s, i) => (
-                <div key={s.key} className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] ${s.done ? "border-primary/40 bg-primary/10 text-primary" : "border-border text-muted-foreground"}`}>
-                  <span className={`grid h-4 w-4 place-items-center rounded-full text-[9px] ${s.done ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
+                <div
+                  key={s.key}
+                  className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] ${
+                    s.done ? "border-primary/40 bg-primary/10 text-primary" : "border-border text-muted-foreground"
+                  }`}
+                >
+                  <span
+                    className={`grid h-4 w-4 place-items-center rounded-full text-[9px] ${
+                      s.done ? "bg-primary text-primary-foreground" : "bg-muted"
+                    }`}
+                  >
                     {s.done ? <Check size={9} /> : i + 1}
                   </span>
                   {s.label}
@@ -215,8 +345,7 @@ function Send() {
             </div>
           </div>
 
-          {/* Dynamic recipient details based on payout type */}
-          <div className="rounded-xl border border-border/60 bg-surface/60 p-4 space-y-4">
+          <div className="space-y-4 rounded-xl border border-border/60 bg-surface/60 p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <span className="grid h-6 w-6 place-items-center rounded-md bg-primary/10 text-primary text-[11px]">
                 {recipient === "bank" ? "🏦" : recipient === "mobile" ? "📱" : "🪙"}
@@ -227,17 +356,54 @@ function Send() {
             {recipient === "bank" && (
               <div className="grid gap-4 md:grid-cols-2">
                 <Field label={`Bank in ${to.name}`} error={recipientErrors.bankName}>
-                  {availableBanks.length ? (
-                    <select className="input" value={bankName} onChange={(e) => setBankName(e.target.value)}>
-                      <option value="">Select a bank…</option>
-                      {availableBanks.map((b) => <option key={b} value={b}>{b}</option>)}
+                  {useLiveBanks ? (
+                    <select
+                      className="input"
+                      value={bankCode}
+                      onChange={(e) => {
+                        const b = liveBanks.find((x) => x.code === e.target.value);
+                        setBankCode(e.target.value);
+                        setBankLabel(b?.name ?? "");
+                      }}
+                      disabled={banksLoading || !liveBanks.length}
+                    >
+                      <option value="">
+                        {banksLoading ? "Loading banks…" : liveBanks.length ? "Select a bank…" : "No banks available"}
+                      </option>
+                      {liveBanks.map((b) => (
+                        <option key={b.code} value={b.code}>
+                          {b.name}
+                        </option>
+                      ))}
                     </select>
                   ) : (
-                    <input className="input" value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Enter bank name" />
+                    <select
+                      className="input"
+                      value={bankLabel}
+                      onChange={(e) => {
+                        setBankLabel(e.target.value);
+                        setBankCode(e.target.value); // synthetic code = label for demo corridors
+                      }}
+                    >
+                      <option value="">Select a bank…</option>
+                      {staticBanks.map((b) => (
+                        <option key={b} value={b}>
+                          {b}
+                        </option>
+                      ))}
+                    </select>
                   )}
+                  {banksError && <span className="mt-1 block text-[11px] text-amber-500">{banksError}</span>}
                 </Field>
                 <Field label="Account number" error={recipientErrors.bankAccount}>
-                  <input className="input" value={bankAccount} onChange={(e) => setBankAccount(e.target.value.replace(/[^\d\-]/g, ""))} placeholder="e.g. 0123456789" inputMode="numeric" />
+                  <input
+                    className="input"
+                    value={bankAccount}
+                    onChange={(e) => setBankAccount(e.target.value.replace(/[^\d]/g, ""))}
+                    placeholder={autoResolveEnabled ? "10-digit NUBAN e.g. 0123456789" : "Enter account number"}
+                    inputMode="numeric"
+                    maxLength={20}
+                  />
                 </Field>
               </div>
             )}
@@ -246,16 +412,35 @@ function Send() {
               <div className="grid gap-4 md:grid-cols-2">
                 <Field label={`Mobile money provider (${to.name})`} error={recipientErrors.momoProvider}>
                   {availableMomo.length ? (
-                    <select className="input" value={momoProvider} onChange={(e) => setMomoProvider(e.target.value)}>
+                    <select
+                      className="input"
+                      value={momoProvider}
+                      onChange={(e) => setMomoProvider(e.target.value)}
+                    >
                       <option value="">Select a provider…</option>
-                      {availableMomo.map((m) => <option key={m} value={m}>{m}</option>)}
+                      {availableMomo.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
                     </select>
                   ) : (
-                    <input className="input" value={momoProvider} onChange={(e) => setMomoProvider(e.target.value)} placeholder="Provider name" />
+                    <input
+                      className="input"
+                      value={momoProvider}
+                      onChange={(e) => setMomoProvider(e.target.value)}
+                      placeholder="Provider name"
+                    />
                   )}
                 </Field>
                 <Field label="Recipient phone number" error={recipientErrors.momoPhone}>
-                  <input className="input" value={momoPhone} onChange={(e) => setMomoPhone(e.target.value)} placeholder="+234 800 000 0000" inputMode="tel" />
+                  <input
+                    className="input"
+                    value={momoPhone}
+                    onChange={(e) => setMomoPhone(e.target.value)}
+                    placeholder="+234 800 000 0000"
+                    inputMode="tel"
+                  />
                 </Field>
               </div>
             )}
@@ -264,11 +449,20 @@ function Send() {
               <div className="grid gap-4 md:grid-cols-2">
                 <Field label="Network / asset">
                   <select className="input" value={cryptoNetwork} onChange={(e) => setCryptoNetwork(e.target.value)}>
-                    {CRYPTO_NETWORKS.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
+                    {CRYPTO_NETWORKS.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        {n.label}
+                      </option>
+                    ))}
                   </select>
                 </Field>
                 <Field label="Wallet address" error={recipientErrors.cryptoAddress}>
-                  <input className="input font-mono text-xs" value={cryptoAddress} onChange={(e) => setCryptoAddress(e.target.value.trim())} placeholder={CRYPTO_NETWORKS.find(n => n.id === cryptoNetwork)?.hint} />
+                  <input
+                    className="input font-mono text-xs"
+                    value={cryptoAddress}
+                    onChange={(e) => setCryptoAddress(e.target.value.trim())}
+                    placeholder={CRYPTO_NETWORKS.find((n) => n.id === cryptoNetwork)?.hint}
+                  />
                 </Field>
               </div>
             )}
@@ -280,12 +474,16 @@ function Send() {
             )}
           </div>
 
-
           <div className="flex items-center justify-between pt-2">
             <div className="text-xs text-muted-foreground">
-              {canProceed
-                ? <>Routing <span className="text-primary font-medium">{quotes.length}</span> providers · {from.flag} {from.currency} → {to.flag} {to.currency}</>
-                : <>Complete the recipient details to see live route comparison.</>}
+              {canProceed ? (
+                <>
+                  Routing <span className="font-medium text-primary">{quotes.length}</span> providers · {from.flag}{" "}
+                  {from.currency} → {to.flag} {to.currency}
+                </>
+              ) : (
+                <>Complete the recipient details to see live route comparison.</>
+              )}
             </div>
             <button className="btn-primary" onClick={proceedToQuotes} disabled={!canProceed}>
               Compare routes →
@@ -293,7 +491,6 @@ function Send() {
           </div>
         </div>
       )}
-
 
       {step === "quotes" && (
         <div className="space-y-4">
@@ -333,7 +530,9 @@ function Send() {
           </div>
 
           <div className="flex items-center justify-between pt-2">
-            <button className="btn-ghost" onClick={() => setStep("form")}>← Back</button>
+            <button className="btn-ghost" onClick={() => setStep("form")}>
+              ← Back
+            </button>
             <button className="btn-primary" onClick={() => setStep("review")} disabled={!selected}>
               Review & confirm
             </button>
@@ -356,24 +555,37 @@ function Send() {
             <Row label="Recipient gets" v={formatCurrency(selected.recipientAmount, to.currency)} highlight />
           </div>
           <div className="rounded-lg border border-border/60 bg-surface p-3 text-xs text-muted-foreground">
-            Executed via Rialo Workflow. Async & Reactive Transactions handle provider confirmation; Interop settles across chains where needed; IPC runs KYC/AML screening; REX protects sensitive recipient data.
+            Executed via Rialo Workflow. Async & Reactive Transactions handle provider confirmation; Interop settles
+            across chains where needed; IPC runs KYC/AML screening; REX protects sensitive recipient data.
           </div>
           <div className="flex items-center justify-between pt-2">
-            <button className="btn-ghost" onClick={() => setStep("quotes")}>← Back</button>
-            <button className="btn-primary" onClick={confirmTransfer}>Approve & execute</button>
+            <button className="btn-ghost" onClick={() => setStep("quotes")}>
+              ← Back
+            </button>
+            <button className="btn-primary" onClick={confirmTransfer}>
+              Approve & execute
+            </button>
           </div>
         </div>
       )}
 
       {step === "done" && (
         <div className="card-glass space-y-4 p-8 text-center">
-          <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-primary/20 text-2xl text-primary pulse-dot">✓</div>
+          <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-primary/20 text-2xl text-primary pulse-dot">
+            ✓
+          </div>
           <h2 className="text-2xl font-semibold">Transfer routed</h2>
           <p className="text-sm text-muted-foreground">
             CorridorX is executing your payment. Follow it live on the transfers page.
           </p>
           <div className="flex justify-center gap-2">
-            <button className="btn-ghost" onClick={() => { setStep("form"); setCreatedId(null); }}>
+            <button
+              className="btn-ghost"
+              onClick={() => {
+                setStep("form");
+                setCreatedId(null);
+              }}
+            >
               Send another
             </button>
             <button className="btn-primary" onClick={() => navigate({ to: "/app/transfers" })}>
@@ -396,6 +608,7 @@ function Send() {
           transition: border-color .15s;
         }
         .input:focus { border-color: var(--color-primary); }
+        .input:read-only { opacity: 0.9; }
       `}</style>
     </div>
   );
@@ -486,9 +699,7 @@ function QuoteCard({ q, selected, onSelect }: { q: Quote; selected: boolean; onS
               <span
                 key={t}
                 className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                  t === "Best Overall"
-                    ? "bg-primary text-primary-foreground"
-                    : "border border-primary/40 text-primary"
+                  t === "Best Overall" ? "bg-primary text-primary-foreground" : "border border-primary/40 text-primary"
                 }`}
               >
                 {t}
