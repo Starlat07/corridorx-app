@@ -137,19 +137,6 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
           </div>
           {SECONDARY.map((item) => {
             const Icon = item.icon;
-            if (item.external) {
-              return (
-                <a
-                  key={item.to}
-                  href={item.to}
-                  onClick={onClose}
-                  className="mb-1 flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-foreground/80 hover:bg-accent hover:text-foreground"
-                >
-                  <Icon size={16} />
-                  {item.label}
-                </a>
-              );
-            }
             const active = location.pathname.startsWith(item.to);
             return (
               <Link
