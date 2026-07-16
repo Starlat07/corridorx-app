@@ -30,7 +30,7 @@ const NAV = [
 const SECONDARY = [
   { to: "/app/settings", label: "Settings", icon: Settings },
   { to: "/app/profile", label: "Profile", icon: UserIcon },
-  { to: "/docs", label: "Docs", icon: BookOpen, external: true },
+  { to: "/docs", label: "Docs", icon: BookOpen },
 ];
 
 export function AppShellHeader({ onOpen }: { onOpen: () => void }) {
